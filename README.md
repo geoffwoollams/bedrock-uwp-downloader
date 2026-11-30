@@ -1,13 +1,11 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="Bedrock UWP Downloader logo"></p>
-
-# Bedrock UWP Downloader
+# <img src="docs/icon.png" width="40" align="top" alt=""> Bedrock UWP Downloader
 
 A small **Linux-native** app that downloads the **UWP packages (`.appx`) of Minecraft: Bedrock Edition for Windows**,
 straight from Microsoft's servers. It is written in Rust and inspired by
 [Riyoway/BedrockDownloader](https://github.com/Riyoway/BedrockDownloader), a Windows app; this one does the same
 download for Linux, for the UWP builds only.
 
-![Bedrock UWP Downloader listing Minecraft versions, each with its release date, size and a Download button](docs/screenshot.png)
+<p align="center"><img src="docs/screenshot.png" alt="Bedrock UWP Downloader listing Minecraft versions, each with its release date, size and a Download button"></p>
 
 Use the packages with [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-gui) and
 [wine-uwp](https://github.com/geoffwoollams/wine-uwp) to play them on Linux.
