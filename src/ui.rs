@@ -54,7 +54,7 @@ pub fn run() -> Result<(), String> {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Bedrock UWP Downloader")
-            .with_app_id("bedrock-uwp-downloader")
+            .with_app_id(crate::desktop::APP_ID)
             .with_inner_size([760.0, 680.0])
             .with_min_inner_size([560.0, 420.0])
             .with_icon(Arc::new(icon_data())),

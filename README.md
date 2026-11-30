@@ -23,6 +23,9 @@ Use the packages with [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-g
   download can be handed straight to it to install.
 - **Updates itself**: when a newer release is on GitHub, the window offers to update and restart.
 - **Light and dark**: it follows the desktop.
+- **Nothing in your menu.** So that Wayland desktops show its icon on the window, it keeps a hidden entry
+  (`~/.local/share/applications/bedrock-uwp-downloader.desktop`, which isn't listed in the applications menu) and its
+  icon (`~/.local/share/icons/hicolor/256x256/apps/bedrock-uwp-downloader.png`). Delete both to remove every trace.
 
 ## How it works
 

@@ -1,5 +1,6 @@
 //! Bedrock UWP Downloader: downloads Minecraft Bedrock's UWP packages (.appx) from Microsoft's update service.
 mod catalog;
+mod desktop;
 mod download;
 mod fe3;
 mod icon;
@@ -31,13 +32,16 @@ VERSION is a version from --list (1.21.114.1), a prefix that picks the newest re
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(String::as_str) {
-        None => match ui::run() {
-            Ok(()) => 0,
-            Err(e) => {
-                eprintln!("couldn't open the window: {e}");
-                1
+        None => {
+            desktop::ensure_entry();
+            match ui::run() {
+                Ok(()) => 0,
+                Err(e) => {
+                    eprintln!("couldn't open the window: {e}");
+                    1
+                }
             }
-        },
+        }
         Some("--help" | "-h") => {
             print!("{HELP}");
             0
