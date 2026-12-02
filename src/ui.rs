@@ -1,4 +1,4 @@
-//! The window: the versions with a search box and a Release/Preview filter, one download at a time with its
+//! The window: the versions with a search box, one download at a time with its
 //! progress, and what to do with the file afterwards.
 use crate::catalog::{self, Version};
 use crate::download::{self, Stage};
@@ -8,13 +8,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-
-#[derive(PartialEq, Clone, Copy)]
-enum Filter {
-    All,
-    Release,
-    Preview,
-}
 
 struct Job {
     version: Version,
@@ -37,7 +30,6 @@ enum Update {
 pub struct App {
     versions: Vec<Version>,
     dir: PathBuf,
-    filter: Filter,
     search: String,
     job: Option<Arc<Mutex<Job>>>,
     update: Arc<Mutex<Update>>,
@@ -67,10 +59,29 @@ pub fn run() -> Result<(), String> {
 impl App {
     fn new(cc: &eframe::CreationContext) -> Self {
         let ctx = cc.egui_ctx.clone();
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("delta".into(), Arc::new(egui::FontData::from_static(include_bytes!("../fonts/DeltaBlock-Regular.ttf"))));
+        // Delta Block first, egui's own font behind it for any glyph it lacks (✔, …)
+        fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "delta".into());
+        ctx.set_fonts(fonts);
         ctx.style_mut(|s| {
-            s.spacing.item_spacing = egui::vec2(10.0, 8.0);
-            s.spacing.button_padding = egui::vec2(12.0, 5.0);
-            s.spacing.interact_size.y = 28.0;
+            s.spacing.item_spacing = egui::vec2(12.0, 10.0);
+            s.spacing.button_padding = egui::vec2(16.0, 8.0);
+            s.spacing.interact_size.y = 38.0;
+            use egui::{FontFamily::Proportional, FontId, TextStyle};
+            s.text_styles = [
+                (TextStyle::Heading, FontId::new(28.0, Proportional)),
+                (TextStyle::Body, FontId::new(18.0, Proportional)),
+                (TextStyle::Button, FontId::new(18.0, Proportional)),
+                (TextStyle::Small, FontId::new(15.0, Proportional)),
+                (TextStyle::Monospace, FontId::new(17.0, egui::FontFamily::Monospace)),
+            ]
+            .into();
+            s.spacing.scroll = egui::style::ScrollStyle::solid();
+            s.spacing.scroll.bar_width = 12.0;
+            s.visuals.selection.bg_fill = Color32::from_rgb(52, 140, 60);
+            s.visuals.selection.stroke.color = Color32::WHITE;
+            s.visuals.hyperlink_color = Color32::from_rgb(70, 160, 255);
         });
         // egui's own text colours are dim; make the text, button labels and hint text easier to read
         ctx.style_mut_of(egui::Theme::Dark, |s| {
@@ -99,7 +110,6 @@ impl App {
         App {
             versions: catalog::all(),
             dir: download::downloads_dir(),
-            filter: Filter::All,
             search: String::new(),
             job: None,
             update,
@@ -153,14 +163,14 @@ impl App {
             })
             .clone();
         ui.horizontal(|ui| {
-            ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(44.0, 44.0)));
+            ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(56.0, 56.0)));
             ui.vertical(|ui| {
                 ui.add_space(2.0);
-                ui.label(RichText::new("Bedrock UWP Downloader").size(20.0).strong());
-                ui.label(RichText::new("Minecraft Bedrock UWP packages, straight from Microsoft").color(dim(ui)));
+                ui.label(sp("Bedrock UWP Downloader").size(28.0).color(accent(ui)));
+                ui.label(sp("Minecraft Bedrock UWP packages, straight from Microsoft").color(dim(ui)));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                ui.label(RichText::new(format!("v{}", update::VERSION)).color(dim(ui)).small());
+                ui.label(sp(format!("v{}", update::VERSION)).color(dim(ui)).small());
             });
         });
     }
@@ -179,10 +189,10 @@ impl App {
             egui::Frame::group(ui.style()).fill(banner_color(ui)).inner_margin(10.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(text);
+                    ui.label(sp(text));
                     if let Update::Available(r) = &*u {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let b = ui.add_enabled(!busy, egui::Button::new("Update and restart"));
+                            let b = ui.add_enabled(!busy, egui::Button::new(sp("Update and restart")));
                             if busy {
                                 b.on_disabled_hover_text("After the download");
                             } else if b.clicked() {
@@ -213,11 +223,12 @@ impl App {
 
     fn controls(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search versions").desired_width(220.0));
+            let search = egui::TextEdit::singleline(&mut self.search)
+                .hint_text(sp("Search versions"))
+                .margin(egui::Margin::symmetric(10, 9))
+                .vertical_align(egui::Align::Center);
+            ui.add_sized([280.0, 38.0], search);
             ui.add_space(8.0);
-            ui.selectable_value(&mut self.filter, Filter::All, "All");
-            ui.selectable_value(&mut self.filter, Filter::Release, "Release");
-            ui.selectable_value(&mut self.filter, Filter::Preview, "Preview");
         });
     }
 
@@ -226,11 +237,6 @@ impl App {
         let shown: Vec<Version> = self
             .versions
             .iter()
-            .filter(|v| match self.filter {
-                Filter::All => true,
-                Filter::Release => !v.preview,
-                Filter::Preview => v.preview,
-            })
             .filter(|v| q.is_empty() || v.version.contains(&q) || v.kind().to_lowercase().contains(&q))
             .cloned()
             .collect();
@@ -238,10 +244,10 @@ impl App {
         let active = self.job.as_ref().map(|j| j.lock().unwrap().version.version.clone());
         let mut clicked = None;
         let mut reveal = None;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).show(ui, |ui| {
             if shown.is_empty() {
                 ui.add_space(20.0);
-                ui.vertical_centered(|ui| ui.label(RichText::new("No versions match").color(dim(ui))));
+                ui.vertical_centered(|ui| ui.label(sp("No versions match").color(dim(ui))));
                 return;
             }
             // Rows the full width of the list: version, date and size in proportional columns, the button on the right.
@@ -263,35 +269,34 @@ impl App {
                     add(ui)
                 });
             };
-            row(ui, false, 28.0, &mut |ui| {
+            row(ui, false, 34.0, &mut |ui| {
                 for (w, t) in cols.iter().zip(["Version", "Released", "Size"]) {
                     cell(ui, *w, &mut |ui| {
-                        ui.label(RichText::new(t).color(dim(ui)));
+                        ui.label(sp(t).color(accent(ui)));
                     });
                 }
             });
             for (i, v) in shown.iter().enumerate() {
-                row(ui, i % 2 == 0, 40.0, &mut |ui| {
+                row(ui, i % 2 == 0, 52.0, &mut |ui| {
                     cell(ui, cols[0], &mut |ui| {
-                        ui.label(RichText::new(&v.version).strong().monospace()).on_hover_text(&v.package);
-                        if v.preview {
-                            ui.label(RichText::new(" Preview ").small().color(Color32::WHITE).background_color(Color32::from_rgb(0, 120, 200)));
-                        }
+                        ui.label(sp(&v.version).size(19.0).color(version_color(ui))).on_hover_text(&v.package);
+                        let (kind, bg) = if v.preview { (" Preview ", Color32::from_rgb(150, 70, 200)) } else { (" Release ", Color32::from_rgb(42, 130, 55)) };
+                        ui.label(sp(kind).small().color(Color32::WHITE).background_color(bg));
                     });
                     cell(ui, cols[1], &mut |ui| {
-                        ui.label(util::date(v.date));
+                        ui.label(sp(util::date(v.date)).color(blue(ui)));
                     });
                     cell(ui, cols[2], &mut |ui| {
-                        ui.label(util::size(v.size));
+                        ui.label(sp(util::size(v.size)).color(amber(ui)));
                     });
                     let downloaded = download::is_downloaded(v, &self.dir);
                     let partial = download::partial(v, &self.dir);
                     let is_active = busy && active.as_deref() == Some(v.version.as_str());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if is_active {
-                            ui.add_enabled(false, egui::Button::new("Downloading…"));
+                            ui.add_enabled(false, egui::Button::new(sp("Downloading…")));
                         } else if downloaded {
-                            if ui.button("✔ Show").on_hover_text("Downloaded: show it in its folder").clicked() {
+                            if ui.add(egui::Button::new(sp("✔ Show").color(Color32::WHITE)).fill(Color32::from_rgb(40, 110, 170))).clone().on_hover_text("Downloaded: show it in its folder").clicked() {
                                 reveal = Some(download::target(v, &self.dir));
                             }
                         } else {
@@ -300,7 +305,8 @@ impl App {
                             } else {
                                 "Download".to_string()
                             };
-                            let b = ui.add_enabled(!busy, egui::Button::new(label));
+                            let fill = if partial > 0 { Color32::from_rgb(190, 110, 20) } else { Color32::from_rgb(42, 130, 55) };
+                            let b = ui.add_enabled(!busy, egui::Button::new(sp(label).color(Color32::WHITE)).fill(fill));
                             if b.clicked() {
                                 clicked = Some(v.clone());
                             }
@@ -342,51 +348,51 @@ impl App {
                         }
                         Stage::Checking => ("Checking the download".to_string(), Some(j.done as f32 / j.total.max(1) as f32)),
                     };
-                    ui.label(RichText::new(format!("Downloading {name}")).strong());
+                    ui.label(sp(format!("Downloading {name}")).color(accent(ui)));
                     ui.horizontal(|ui| {
                         let bar = match frac {
                             Some(f) => egui::ProgressBar::new(f).show_percentage(),
                             None => egui::ProgressBar::new(0.0).animate(true),
                         };
-                        ui.add_sized([ui.available_width() - 100.0, 22.0], bar);
-                        if ui.button("Cancel").clicked() {
+                        ui.add_sized([ui.available_width() - 120.0, 28.0], bar.fill(Color32::from_rgb(52, 160, 70)));
+                        if ui.button(sp("Cancel")).clicked() {
                             j.cancel.store(true, Ordering::Relaxed);
                         }
                     });
-                    ui.label(RichText::new(what).color(dim(ui)));
+                    ui.label(sp(what).color(dim(ui)));
                 }
                 Some(Ok(path)) => {
                     let path = path.clone();
-                    ui.label(RichText::new(format!("✔ {name} downloaded")).strong().color(ok_color(ui)));
-                    ui.label(RichText::new(path.display().to_string()).color(dim(ui)).monospace());
+                    ui.label(sp(format!("✔ {name} downloaded")).color(ok_color(ui)));
+                    ui.label(sp(path.display().to_string()).color(blue(ui)).monospace());
                     ui.horizontal(|ui| {
                         if let Some(exe) = self.launcher.clone() {
-                            if ui.button("Open in UWP Launcher").clicked() {
+                            if ui.button(sp("Open in UWP Launcher")).clicked() {
                                 self.note = launcher::open(&exe, &path).err();
                             }
                         }
-                        if ui.button("Show in folder").clicked() {
+                        if ui.button(sp("Show in folder")).clicked() {
                             util::reveal(&path);
                         }
                     });
                 }
                 Some(Err(e)) if e == "Cancelled" => {
-                    ui.label(RichText::new(format!("{name}: cancelled. Downloading it again carries on from where it stopped.")).color(dim(ui)));
+                    ui.label(sp(format!("{name}: cancelled. Downloading it again carries on from where it stopped.")).color(dim(ui)));
                 }
                 Some(Err(e)) => {
-                    ui.label(RichText::new(format!("{name} couldn't be downloaded")).strong().color(red(ui)));
-                    ui.label(e);
+                    ui.label(sp(format!("{name} couldn't be downloaded")).color(red(ui)));
+                    ui.label(sp(e));
                 }
             }
             ui.add_space(6.0);
         }
         if let Some(n) = &self.note {
-            ui.colored_label(red(ui), n);
+            ui.label(sp(n).color(red(ui)));
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Saving to {}", util::tilde(&self.dir))).color(dim(ui)));
+            ui.label(sp(format!("Saving to {}", util::tilde(&self.dir))).color(dim(ui)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Open folder").clicked() {
+                if ui.button(sp("Open folder")).clicked() {
                     let _ = std::fs::create_dir_all(&self.dir);
                     util::open(&self.dir);
                 }
@@ -398,6 +404,24 @@ impl App {
 /// Secondary text: clearly lighter than the main text, but still easy to read on either background.
 fn dim(ui: &egui::Ui) -> Color32 {
     if ui.visuals().dark_mode { Color32::from_gray(170) } else { Color32::from_gray(85) }
+}
+
+/// Text with a little extra room between the letters.
+fn sp(t: impl Into<String>) -> RichText {
+    RichText::new(t).extra_letter_spacing(1.2)
+}
+
+fn accent(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode { Color32::from_rgb(120, 220, 110) } else { Color32::from_rgb(30, 120, 40) }
+}
+fn version_color(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode { Color32::from_rgb(255, 225, 120) } else { Color32::from_rgb(130, 80, 0) }
+}
+fn blue(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode { Color32::from_rgb(120, 190, 255) } else { Color32::from_rgb(20, 90, 170) }
+}
+fn amber(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode { Color32::from_rgb(255, 170, 100) } else { Color32::from_rgb(160, 70, 10) }
 }
 
 fn ok_color(ui: &egui::Ui) -> Color32 {
