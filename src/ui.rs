@@ -31,6 +31,7 @@ pub struct App {
     versions: Vec<Version>,
     dir: PathBuf,
     search: String,
+    latest_only: bool,
     job: Option<Arc<Mutex<Job>>>,
     update: Arc<Mutex<Update>>,
     launcher: Option<PathBuf>,
@@ -111,6 +112,7 @@ impl App {
             versions: catalog::all(),
             dir: download::downloads_dir(),
             search: String::new(),
+            latest_only: false,
             job: None,
             update,
             launcher: launcher::find(),
@@ -229,17 +231,15 @@ impl App {
                 .vertical_align(egui::Align::Center);
             ui.add_sized([280.0, 38.0], search);
             ui.add_space(8.0);
+            ui.checkbox(&mut self.latest_only, sp("Latest per series"))
+                .on_hover_text("Only the newest release and the newest preview of 1.21, 1.20, 1.19 and so on");
         });
     }
 
     fn list(&mut self, ui: &mut egui::Ui) {
         let q = self.search.trim().to_lowercase();
-        let shown: Vec<Version> = self
-            .versions
-            .iter()
-            .filter(|v| q.is_empty() || v.version.contains(&q) || v.kind().to_lowercase().contains(&q))
-            .cloned()
-            .collect();
+        let mut shown = if self.latest_only { catalog::latest_per_series(&self.versions) } else { self.versions.clone() };
+        shown.retain(|v| q.is_empty() || v.version.contains(&q) || v.kind().to_lowercase().contains(&q));
         let busy = self.busy();
         let active = self.job.as_ref().map(|j| j.lock().unwrap().version.version.clone());
         let mut clicked = None;

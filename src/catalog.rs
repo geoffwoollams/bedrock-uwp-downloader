@@ -48,6 +48,12 @@ pub fn all() -> Vec<Version> {
     v
 }
 
+/// The newest release and the newest preview of each series (1.21, 1.20, … 0.14), from a list that is newest first.
+pub fn latest_per_series(versions: &[Version]) -> Vec<Version> {
+    let mut seen = std::collections::HashSet::new();
+    versions.iter().filter(|v| seen.insert((v.numbers().into_iter().take(2).collect::<Vec<_>>(), v.preview))).cloned().collect()
+}
+
 /// The version a user asked for: "latest", "latest-preview", an exact version ("1.21.114.1", leading zeros allowed:
 /// "1.21.114.01"), or a prefix ("1.21.114", "1.19"), which picks the newest release that starts with it.
 pub fn find<'a>(versions: &'a [Version], wanted: &str) -> Option<&'a Version> {
@@ -83,6 +89,15 @@ mod tests {
         let mut names: Vec<_> = v.iter().map(|x| x.version.clone()).collect();
         names.dedup();
         assert_eq!(names.len(), v.len());
+    }
+
+    #[test]
+    fn latest_of_each_series() {
+        let latest = latest_per_series(&all());
+        let releases: Vec<&str> = latest.iter().filter(|v| !v.preview).map(|v| v.version.as_str()).collect();
+        assert_eq!(releases[..3], ["1.21.114.1", "1.20.81.1", "1.19.83.1"]);
+        assert_eq!(releases.last(), Some(&"0.14.2.1"));
+        assert_eq!(latest.iter().filter(|v| v.preview).map(|v| v.version.as_str()).collect::<Vec<_>>(), ["1.21.120.20"]);
     }
 
     #[test]
