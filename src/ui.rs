@@ -69,6 +69,7 @@ impl App {
             s.spacing.item_spacing = egui::vec2(12.0, 10.0);
             s.spacing.button_padding = egui::vec2(16.0, 8.0);
             s.spacing.interact_size.y = 38.0;
+            s.spacing.icon_spacing = 9.0;
             use egui::{FontFamily::Proportional, FontId, TextStyle};
             s.text_styles = [
                 (TextStyle::Heading, FontId::new(28.0, Proportional)),
@@ -112,7 +113,7 @@ impl App {
             versions: catalog::all(),
             dir: download::downloads_dir(),
             search: String::new(),
-            latest_only: false,
+            latest_only: true,
             job: None,
             update,
             launcher: launcher::find(),
@@ -250,17 +251,24 @@ impl App {
                 ui.vertical_centered(|ui| ui.label(sp("No versions match").color(dim(ui))));
                 return;
             }
-            // Rows the full width of the list: version, date and size in proportional columns, the button on the right.
+            // Rows the full width of the list: version, date and size in columns, the button on the right. Room for the
+            // widest button is set aside first and the columns share the rest, so nothing overlaps. A narrow list
+            // shortens the Release and Preview badges and the longer button labels.
             let width = ui.available_width();
-            let cols = [width * 0.36, width * 0.24, width * 0.16];
+            let narrow = width < 610.0;
+            let (gap, pad, button) = if narrow { (8.0, 8.0, 118.0) } else { (12.0, 12.0, 160.0) };
+            let need: [f32; 3] = [if narrow { 150.0 } else { 200.0 }, 118.0 - if narrow { 6.0 } else { 0.0 }, 72.0];
+            let scale = (width - 2.0 * pad - 3.0 * gap - button) / need.iter().sum::<f32>();
+            let cols = need.map(|w| w * scale);
             let row = |ui: &mut egui::Ui, stripe: bool, height: f32, cells: &mut dyn FnMut(&mut egui::Ui)| {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
                 if stripe {
                     ui.painter().rect_filled(rect, 6.0, ui.visuals().faint_bg_color);
                 }
                 let mut child = ui.new_child(
-                    egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(12.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(pad, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)),
                 );
+                child.spacing_mut().item_spacing.x = gap;
                 cells(&mut child);
             };
             let cell = |ui: &mut egui::Ui, w: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
@@ -280,8 +288,9 @@ impl App {
                 row(ui, i % 2 == 0, 52.0, &mut |ui| {
                     cell(ui, cols[0], &mut |ui| {
                         ui.label(sp(&v.version).size(19.0).color(version_color(ui))).on_hover_text(&v.package);
-                        let (kind, bg) = if v.preview { (" Preview ", Color32::from_rgb(150, 70, 200)) } else { (" Release ", Color32::from_rgb(42, 130, 55)) };
-                        ui.label(sp(kind).small().color(Color32::WHITE).background_color(bg));
+                        let bg = if v.preview { Color32::from_rgb(150, 70, 200) } else { Color32::from_rgb(42, 130, 55) };
+                        let kind = if narrow { &v.kind()[..1] } else { v.kind() };
+                        ui.label(sp(format!(" {kind} ")).small().color(Color32::WHITE).background_color(bg)).on_hover_text(v.kind());
                     });
                     cell(ui, cols[1], &mut |ui| {
                         ui.label(sp(util::date(v.date)).color(blue(ui)));
@@ -294,19 +303,21 @@ impl App {
                     let is_active = busy && active.as_deref() == Some(v.version.as_str());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if is_active {
-                            ui.add_enabled(false, egui::Button::new(sp("Downloading…")));
+                            ui.add_enabled(false, egui::Button::new(sp(if narrow { "Busy" } else { "Downloading…" })));
                         } else if downloaded {
                             if ui.add(egui::Button::new(sp("✔ Show").color(Color32::WHITE)).fill(Color32::from_rgb(40, 110, 170))).clone().on_hover_text("Downloaded: show it in its folder").clicked() {
                                 reveal = Some(download::target(v, &self.dir));
                             }
                         } else {
-                            let label = if partial > 0 {
-                                format!("Resume ({}%)", partial * 100 / v.size.max(1))
-                            } else {
-                                "Download".to_string()
+                            let done = format!("{}%", partial * 100 / v.size.max(1));
+                            let label = match partial {
+                                0 => "Download".to_string(),
+                                _ if narrow => "Resume".to_string(),
+                                _ => format!("Resume ({done})"),
                             };
                             let fill = if partial > 0 { Color32::from_rgb(190, 110, 20) } else { Color32::from_rgb(42, 130, 55) };
                             let b = ui.add_enabled(!busy, egui::Button::new(sp(label).color(Color32::WHITE)).fill(fill));
+                            let b = if narrow && partial > 0 { b.on_hover_text(format!("{done} downloaded")) } else { b };
                             if b.clicked() {
                                 clicked = Some(v.clone());
                             }
