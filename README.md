@@ -14,8 +14,10 @@ Use the packages with [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-g
   [releases](https://github.com/geoffwoollams/bedrock-uwp-downloader/releases), make it executable and run it. It runs on
   any x86-64 distribution with glibc 2.29 or later.
 - **Every UWP build**: 144 releases from 0.14.0.1 (2016) to 1.21.114.1 (2025), and the 1.21.120.20 preview, each with
-  its release date and size. Search them: each is marked Release or Preview. Beta builds aren't included: Microsoft only
-  hands those to a signed-in Microsoft account.
+  its release date and size. Search them: each is marked Release or Preview (P or R in a narrow window). Beta builds
+  aren't included: Microsoft only hands those to a signed-in Microsoft account.
+- **Latest per series**: ticked at the start, it lists only the newest release and the newest preview of each series
+  (1.21, 1.20, 1.19 … 0.14). Untick it to see every build.
 - **Downloads into your Downloads folder** (`~/Downloads`, or wherever your desktop's `XDG_DOWNLOAD_DIR` points), as
   `Minecraft-UWP-1.21.114.1-x64.appx`. Each download is checked against Microsoft's SHA-1 for the package before it gets
   its name. An interrupted or cancelled download carries on from where it stopped.
