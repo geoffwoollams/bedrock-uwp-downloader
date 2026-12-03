@@ -20,7 +20,10 @@ Use the packages with [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-g
   (1.21, 1.20, 1.19 … 0.14). Untick it to see every build.
 - **Downloads into your Downloads folder** (`~/Downloads`, or wherever your desktop's `XDG_DOWNLOAD_DIR` points), as
   `Minecraft-UWP-1.21.114.1-x64.appx`. Each download is checked against Microsoft's SHA-1 for the package before it gets
-  its name. An interrupted or cancelled download carries on from where it stopped.
+  its name, and shows its speed and the time left. An interrupted or cancelled download carries on from where it stopped.
+  Versions already in the folder are marked **Downloaded**: click it to see the file in its folder.
+- **Queue downloads**: click Download on more versions while one is downloading and they wait their turn (click a
+  **Queued** button to take it out again). **Skip** moves on to the next one, **Cancel all** stops and empties the queue.
 - **Open in UWP Launcher**: when [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-gui) is installed, a finished
   download can be handed straight to it to install.
 - **Updates itself**: when a newer release is on GitHub, the window offers to update and restart.
