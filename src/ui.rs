@@ -1,5 +1,5 @@
 //! The window: the versions with a search box, one download at a time with its
-//! progress, and what to do with the file afterwards.
+//! progress and a queue of the ones waiting, and what to do with the file afterwards.
 use crate::catalog::{self, Version};
 use crate::download::{self, Stage};
 use crate::{icon, launcher, update, util};
@@ -33,6 +33,10 @@ pub struct App {
     search: String,
     latest_only: bool,
     job: Option<Arc<Mutex<Job>>>,
+    /// Downloads waiting for the current one to finish, first in line first.
+    queue: Vec<Version>,
+    /// Downloads in this run of the queue that failed, with why, so a later download doesn't hide them.
+    failed: Vec<(String, String)>,
     update: Arc<Mutex<Update>>,
     launcher: Option<PathBuf>,
     logo: Option<egui::TextureHandle>,
@@ -115,6 +119,8 @@ impl App {
             search: String::new(),
             latest_only: true,
             job: None,
+            queue: Vec::new(),
+            failed: Vec::new(),
             update,
             launcher: launcher::find(),
             logo: None,
@@ -124,6 +130,33 @@ impl App {
 
     fn busy(&self) -> bool {
         self.job.as_ref().map(|j| j.lock().unwrap().result.is_none()).unwrap_or(false)
+    }
+
+    /// Start `v` now, or put it in the queue behind the current download.
+    fn request(&mut self, ctx: &egui::Context, v: &Version) {
+        if self.busy() {
+            self.queue.push(v.clone());
+        } else {
+            self.failed.clear();
+            self.start(ctx, v);
+        }
+    }
+
+    /// When the current download has finished, note a failure and start the next one in the queue.
+    fn next(&mut self, ctx: &egui::Context) {
+        if self.busy() || self.queue.is_empty() {
+            return;
+        }
+        if let Some(job) = &self.job {
+            let j = job.lock().unwrap();
+            if let Some(Err(e)) = &j.result {
+                if e != "Cancelled" {
+                    self.failed.push((j.version.version.clone(), e.clone()));
+                }
+            }
+        }
+        let v = self.queue.remove(0);
+        self.start(ctx, &v);
     }
 
     fn start(&mut self, ctx: &egui::Context, v: &Version) {
@@ -244,6 +277,7 @@ impl App {
         let busy = self.busy();
         let active = self.job.as_ref().map(|j| j.lock().unwrap().version.version.clone());
         let mut clicked = None;
+        let mut unqueue = None;
         let mut reveal = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).show(ui, |ui| {
             if shown.is_empty() {
@@ -256,7 +290,7 @@ impl App {
             // shortens the Release and Preview badges and the longer button labels.
             let width = ui.available_width();
             let narrow = width < 610.0;
-            let (gap, pad, button) = if narrow { (8.0, 8.0, 118.0) } else { (12.0, 12.0, 160.0) };
+            let (gap, pad, button) = if narrow { (8.0, 8.0, 142.0) } else { (12.0, 12.0, 160.0) };
             let need: [f32; 3] = [if narrow { 150.0 } else { 200.0 }, 118.0 - if narrow { 6.0 } else { 0.0 }, 72.0];
             let scale = (width - 2.0 * pad - 3.0 * gap - button) / need.iter().sum::<f32>();
             let cols = need.map(|w| w * scale);
@@ -301,11 +335,17 @@ impl App {
                     let downloaded = download::is_downloaded(v, &self.dir);
                     let partial = download::partial(v, &self.dir);
                     let is_active = busy && active.as_deref() == Some(v.version.as_str());
+                    let queued = self.queue.iter().position(|q| q.version == v.version);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if is_active {
                             ui.add_enabled(false, egui::Button::new(sp(if narrow { "Busy" } else { "Downloading…" })));
+                        } else if let Some(i) = queued {
+                            let b = egui::Button::new(sp(if narrow { "Queued".to_string() } else { format!("Queued ({})", i + 1) }).color(Color32::WHITE)).fill(Color32::from_rgb(110, 110, 120));
+                            if ui.add(b).on_hover_text(format!("Number {} in the queue: click to take it out", i + 1)).clicked() {
+                                unqueue = Some(i);
+                            }
                         } else if downloaded {
-                            if ui.add(egui::Button::new(sp("✔ Show").color(Color32::WHITE)).fill(Color32::from_rgb(40, 110, 170))).clone().on_hover_text("Downloaded: show it in its folder").clicked() {
+                            if ui.add(egui::Button::new(sp("Downloaded").color(Color32::WHITE)).fill(Color32::from_rgb(40, 110, 170))).on_hover_text("Show it in its folder").clicked() {
                                 reveal = Some(download::target(v, &self.dir));
                             }
                         } else {
@@ -316,8 +356,9 @@ impl App {
                                 _ => format!("Resume ({done})"),
                             };
                             let fill = if partial > 0 { Color32::from_rgb(190, 110, 20) } else { Color32::from_rgb(42, 130, 55) };
-                            let b = ui.add_enabled(!busy, egui::Button::new(sp(label).color(Color32::WHITE)).fill(fill));
+                            let b = ui.add(egui::Button::new(sp(label).color(Color32::WHITE)).fill(fill));
                             let b = if narrow && partial > 0 { b.on_hover_text(format!("{done} downloaded")) } else { b };
+                            let b = if busy { b.on_hover_text("Add it to the queue: it downloads after the current one") } else { b };
                             if b.clicked() {
                                 clicked = Some(v.clone());
                             }
@@ -327,7 +368,10 @@ impl App {
             }
         });
         if let Some(v) = clicked {
-            self.start(ui.ctx(), &v);
+            self.request(ui.ctx(), &v);
+        }
+        if let Some(i) = unqueue {
+            self.queue.remove(i);
         }
         if let Some(p) = reveal {
             util::reveal(&p);
@@ -359,18 +403,39 @@ impl App {
                         }
                         Stage::Checking => ("Checking the download".to_string(), Some(j.done as f32 / j.total.max(1) as f32)),
                     };
-                    ui.label(sp(format!("Downloading {name}")).color(accent(ui)));
+                    let mut title = format!("Downloading {name}");
+                    match self.queue.len() {
+                        0 => {}
+                        1 => title += ", then 1 more",
+                        n => title += &format!(", then {n} more"),
+                    }
+                    ui.label(sp(title).color(accent(ui)));
+                    let mut cancel_all = false;
                     ui.horizontal(|ui| {
                         let bar = match frac {
                             Some(f) => egui::ProgressBar::new(f).show_percentage(),
                             None => egui::ProgressBar::new(0.0).animate(true),
                         };
-                        ui.add_sized([ui.available_width() - 120.0, 28.0], bar.fill(Color32::from_rgb(52, 160, 70)));
-                        if ui.button(sp("Cancel")).clicked() {
+                        let buttons = if self.queue.is_empty() { 120.0 } else { 260.0 };
+                        ui.add_sized([ui.available_width() - buttons, 28.0], bar.fill(Color32::from_rgb(52, 160, 70)));
+                        let cancel = ui.button(sp(if self.queue.is_empty() { "Cancel" } else { "Skip" }));
+                        let cancel = if self.queue.is_empty() { cancel } else { cancel.on_hover_text("Stop this one and go on to the next") };
+                        if cancel.clicked() {
                             j.cancel.store(true, Ordering::Relaxed);
                         }
+                        if !self.queue.is_empty() && ui.button(sp("Cancel all")).on_hover_text("Stop this one and empty the queue").clicked() {
+                            j.cancel.store(true, Ordering::Relaxed);
+                            cancel_all = true;
+                        }
                     });
+                    if cancel_all {
+                        self.queue.clear();
+                    }
                     ui.label(sp(what).color(dim(ui)));
+                    if !self.queue.is_empty() {
+                        let next: Vec<&str> = self.queue.iter().map(|v| v.version.as_str()).collect();
+                        ui.label(sp(format!("Next: {}", next.join(", "))).color(dim(ui)));
+                    }
                 }
                 Some(Ok(path)) => {
                     let path = path.clone();
@@ -396,6 +461,9 @@ impl App {
                 }
             }
             ui.add_space(6.0);
+        }
+        for (v, e) in &self.failed {
+            ui.label(sp(format!("{v} couldn't be downloaded: {e}")).color(red(ui)));
         }
         if let Some(n) = &self.note {
             ui.label(sp(n).color(red(ui)));
@@ -447,6 +515,7 @@ fn banner_color(ui: &egui::Ui) -> Color32 {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.next(ctx);
         let margin = egui::Margin::symmetric(24, 18);
         egui::TopBottomPanel::top("top").frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(margin)).show(ctx, |ui| {
             self.header(ui);
