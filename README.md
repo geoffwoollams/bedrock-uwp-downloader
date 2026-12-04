@@ -1,4 +1,4 @@
-# <img src="docs/icon.png" width="40" align="top" alt=""> Bedrock UWP Downloader
+<h1 align="center"><img src="docs/icon.png" width="40" align="top" alt=""> Bedrock UWP Downloader</h1>
 
 A small **Linux-native** app that downloads the **UWP packages (`.appx`) of Minecraft: Bedrock Edition for Windows**,
 straight from Microsoft's servers. It is written in Rust and inspired by
