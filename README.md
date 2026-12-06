@@ -9,8 +9,8 @@ download for Linux, for the UWP builds only.
 
 <p align="center"><img src="docs/screenshot.png" alt="Bedrock UWP Downloader listing Minecraft versions, each with its release date, size and a Download button"></p>
 
-Use the packages with [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-gui) and
-[wine-uwp](https://github.com/geoffwoollams/wine-uwp) to play them on Linux.
+Use the packages with [Pogue](https://github.com/geoffwoollams/pogue) and
+[wine-pogue](https://github.com/geoffwoollams/wine-pogue) to play them on Linux.
 
 - **One file, no installer.** Download `bedrock-uwp-downloader-x86_64` from the
   [releases](https://github.com/geoffwoollams/bedrock-uwp-downloader/releases), make it executable and run it. It runs on
@@ -26,7 +26,7 @@ Use the packages with [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-g
   Versions already in the folder are marked **Downloaded**: click it to see the file in its folder.
 - **Queue downloads**: click Download on more versions while one is downloading and they wait their turn (click a
   **Queued** button to take it out again). **Skip** moves on to the next one, **Cancel all** stops and empties the queue.
-- **Open in UWP Launcher**: when [UWP Launcher](https://github.com/geoffwoollams/wine-uwp-gui) is installed, a finished
+- **Open in Pogue**: when [Pogue](https://github.com/geoffwoollams/pogue) (formerly UWP Launcher) is installed, a finished
   download can be handed straight to it to install.
 - **Updates itself**: when a newer release is on GitHub, the window offers to update and restart.
 - **Light and dark**: it follows the desktop.

@@ -1,4 +1,4 @@
-//! The app's icon, drawn in code so the binary needs no files beside it: on the same dark tile as UWP Launcher's
+//! The app's icon, drawn in code so the binary needs no files beside it: on the same dark tile as Pogue's
 //! icon, a pixel-textured block seen from above in the four Microsoft colours: a cap of green grass that drips over
 //! the edge, and sides layered red, blue and yellow. Every texel is a slightly different shade, so the layers
 //! read as earth. The texture is generated here from a hash, not copied from any game.

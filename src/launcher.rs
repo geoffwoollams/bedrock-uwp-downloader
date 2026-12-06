@@ -1,4 +1,5 @@
-//! Finding UWP Launcher (github.com/geoffwoollams/wine-uwp-gui), to hand it a downloaded package to install.
+//! Finding Pogue (github.com/geoffwoollams/pogue; formerly wine-uwp-gui and UWP Launcher), to hand it a downloaded
+//! package to install.
 use std::path::{Path, PathBuf};
 
 fn home() -> PathBuf {
@@ -27,22 +28,29 @@ fn exec_program(entry: &str) -> Option<PathBuf> {
     Some(PathBuf::from(prog))
 }
 
-/// UWP Launcher's binary: its installed copy, `wine-uwp-gui` on PATH, or whatever its menu entry starts.
+/// Pogue's binary: its installed copy, `pogue` on PATH, or whatever its menu entry starts. Pogue 0.4 and older were
+/// called wine-uwp-gui (installed as ~/.local/share/wine-uwp-gui/bin/wine-uwp-gui, menu entry wine-uwp-gui.desktop),
+/// which is looked for too: Pogue 0.5 moves those to its new names when it first starts, leaving links by the old ones.
 pub fn find() -> Option<PathBuf> {
-    let installed = data_home().join("wine-uwp-gui/bin/wine-uwp-gui");
-    if is_executable(&installed) {
-        return Some(installed);
-    }
-    if let Some(path) = std::env::var_os("PATH") {
-        if let Some(p) = std::env::split_paths(&path).map(|d| d.join("wine-uwp-gui")).find(|p| is_executable(p)) {
-            return Some(p);
+    for installed in [data_home().join("pogue/bin/pogue"), data_home().join("wine-uwp-gui/bin/wine-uwp-gui")] {
+        if is_executable(&installed) {
+            return Some(installed);
         }
     }
-    let entry = std::fs::read_to_string(data_home().join("applications/wine-uwp-gui.desktop")).ok()?;
-    exec_program(&entry).filter(|p| p.is_absolute() && is_executable(p))
+    if let Some(path) = std::env::var_os("PATH") {
+        for name in ["pogue", "pogue-x86_64", "wine-uwp-gui"] {
+            if let Some(p) = std::env::split_paths(&path).map(|d| d.join(name)).find(|p| is_executable(p)) {
+                return Some(p);
+            }
+        }
+    }
+    ["pogue.desktop", "wine-uwp-gui.desktop"].into_iter().find_map(|name| {
+        let entry = std::fs::read_to_string(data_home().join("applications").join(name)).ok()?;
+        exec_program(&entry).filter(|p| p.is_absolute() && is_executable(p))
+    })
 }
 
-/// Open `package` in UWP Launcher, which offers to install it.
+/// Open `package` in Pogue, which offers to install it.
 pub fn open(exe: &Path, package: &Path) -> Result<(), String> {
     std::process::Command::new(exe)
         .arg(package)
@@ -51,7 +59,7 @@ pub fn open(exe: &Path, package: &Path) -> Result<(), String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("couldn't start UWP Launcher: {e}"))
+        .map_err(|e| format!("couldn't start Pogue: {e}"))
 }
 
 #[cfg(test)]
@@ -62,6 +70,7 @@ mod tests {
     fn exec_lines() {
         assert_eq!(exec_program("[Desktop Entry]\nExec=\"/a b/wine-uwp-gui\" %F\n"), Some(PathBuf::from("/a b/wine-uwp-gui")));
         assert_eq!(exec_program("Exec=/opt/wine-uwp-gui %F"), Some(PathBuf::from("/opt/wine-uwp-gui")));
+        assert_eq!(exec_program("Exec=\"/h/.local/share/pogue/bin/pogue\" %F"), Some(PathBuf::from("/h/.local/share/pogue/bin/pogue")));
         assert_eq!(exec_program("Name=x"), None);
     }
 }

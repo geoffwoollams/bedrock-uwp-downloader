@@ -443,7 +443,7 @@ impl App {
                     ui.label(sp(path.display().to_string()).color(blue(ui)).monospace());
                     ui.horizontal(|ui| {
                         if let Some(exe) = self.launcher.clone() {
-                            if ui.button(sp("Open in UWP Launcher")).clicked() {
+                            if ui.button(sp("Open in Pogue")).clicked() {
                                 self.note = launcher::open(&exe, &path).err();
                             }
                         }
